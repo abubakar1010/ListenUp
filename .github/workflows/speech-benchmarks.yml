@@ -54,7 +54,7 @@ jobs:
       # pins their SHA-256s; spike-ami fetch re-checks every file and fetches only misses.
       - name: Restore the B4 audio cache
         if: inputs.benchmark == 'b4'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/b4-audio
           key: b4-ami-audio-${{ hashFiles('spikes/b4/ami-windows.json') }}
