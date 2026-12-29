@@ -10,7 +10,7 @@ import importlib
 import listenup.main
 from listenup.platform.jobs import _registry
 api = set(_registry)
-from listenup.worker import JOB_MODULES
+from listenup.job_modules import JOB_MODULES
 for module in JOB_MODULES:
     importlib.import_module(module)
 assert "dictation.score_attempt" in _registry
