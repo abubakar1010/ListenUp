@@ -93,7 +93,9 @@ def test_the_native_arm_job_runs_the_speech_runtime_check_on_worker_media() -> N
     build = next(s for s in steps if s.get("uses", "").startswith("docker/build-push-action@"))
     assert build["with"]["load"] == "${{ matrix.image == 'worker-media' }}"
     smoke = next(s for s in steps if "check-speech-runtime.py" in s.get("run", ""))
-    assert smoke["if"] == "matrix.image == 'worker-media'"
+    assert smoke["if"] == (
+        "matrix.image == 'worker-media' && steps.changes.outputs.build == 'true'"
+    )
     assert (REPO / "infra/scripts/check-speech-runtime.py").is_file()
     assert build["with"]["tags"] == "listenup-${{ matrix.image }}:arm64-check"
     assert "listenup-worker-media:arm64-check" in smoke["run"]  # the image just loaded
