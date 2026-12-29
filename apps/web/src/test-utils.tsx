@@ -7,10 +7,14 @@ import { createQueryClient } from './app/queryClient';
 
 export function renderWithProviders(
   ui: ReactElement,
-  { route = '/', historyEntries = [route] }: { route?: string; historyEntries?: string[] } = {},
+  {
+    route = '/',
+    historyEntries = [route],
+    retry = false, // true keeps the app's own retry rules
+  }: { route?: string; historyEntries?: string[]; retry?: boolean } = {},
 ) {
   const queryClient = createQueryClient();
-  queryClient.setDefaultOptions({ queries: { retry: false } });
+  if (!retry) queryClient.setDefaultOptions({ queries: { retry: false } });
   const router = createMemoryRouter([{ path: '*', element: ui }], {
     initialEntries: historyEntries,
   });
@@ -19,7 +23,7 @@ export function renderWithProviders(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...rendered, router };
+  return { ...rendered, router, queryClient };
 }
 
 export function jsonResponse(status: number, body?: unknown): Response {
