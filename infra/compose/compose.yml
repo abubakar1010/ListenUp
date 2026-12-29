@@ -1,5 +1,6 @@
 # Local development stack. Start it from the repository root with `docker compose up`.
 # The web client runs outside Compose with the Vite dev server (apps/web: pnpm dev).
+# Ports are published on 127.0.0.1 only: the passwords below are public in this repository.
 
 x-backend-env: &backend-env
   LISTENUP_ENVIRONMENT: local
@@ -45,7 +46,7 @@ services:
       POSTGRES_USER: listenup
       POSTGRES_PASSWORD: listenup
       POSTGRES_DB: listenup
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: [postgres-data:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U listenup -d listenup"]
@@ -58,7 +59,7 @@ services:
     image: chrislusf/seaweedfs:latest
     networks: [default, media-data]
     command: server -dir=/data -s3 -s3.ip.bind=0.0.0.0 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json
-    ports: ["9000:9000"]
+    ports: ["127.0.0.1:9000:9000"]
     volumes:
       - storage-data:/data
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
@@ -76,7 +77,7 @@ services:
 
   mailpit:
     image: axllent/mailpit:latest
-    ports: ["8025:8025", "1025:1025"]
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
 
   # Applies the database migrations, including the job-queue schema (migration 0003).
   migrate:
@@ -104,7 +105,7 @@ services:
       target: api
     # Open event streams would otherwise hold up a reload or shutdown until browsers leave.
     command: uvicorn listenup.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/src --timeout-graceful-shutdown 5 --timeout-keep-alive 30
-    ports: ["8000:8000"]
+    ports: ["127.0.0.1:8000:8000"]
 
   worker:
     <<: *backend
@@ -253,7 +254,7 @@ services:
   jaeger:
     image: jaegertracing/jaeger:2.10.0
     profiles: [observability]
-    ports: ["16686:16686"]
+    ports: ["127.0.0.1:16686:16686"]
 
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -262,7 +263,7 @@ services:
       - --config.file=/etc/prometheus/prometheus.yml
       - --web.enable-otlp-receiver
       - --storage.tsdb.retention.time=15d
-    ports: ["9090:9090"]
+    ports: ["127.0.0.1:9090:9090"]
     volumes:
       - ../observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ../observability/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -271,7 +272,7 @@ services:
   alertmanager:
     image: prom/alertmanager:v0.28.1
     profiles: [observability]
-    ports: ["9093:9093"]
+    ports: ["127.0.0.1:9093:9093"]
     volumes:
       - ../observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
 
