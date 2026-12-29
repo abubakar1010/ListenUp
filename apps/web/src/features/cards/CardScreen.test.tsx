@@ -34,8 +34,18 @@ const card = {
 const path = `/sessions/${session.id}/cards`;
 const listPath = `/cards?session_id=${session.id}`;
 beforeEach(() => vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {}));
-afterEach(() => vi.restoreAllMocks());
-function setup(cards = [] as (typeof card)[], extraRoutes: Parameters<typeof mockRoutes>[0] = {}) {
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+function fillHeard(value: string) {
+  fireEvent.change(screen.getByRole('textbox', { name: 'Heard form' }), { target: { value } });
+}
+function setup(
+  cards = [] as (typeof card)[],
+  extraRoutes: Parameters<typeof mockRoutes>[0] = {},
+  retry = false,
+) {
   const saved = [...cards];
   const routes = mockRoutes({
     [`GET /sessions/${session.id}/marks`]: jsonResponse(200, { marks: [mark] }),
@@ -67,7 +77,10 @@ function setup(cards = [] as (typeof card)[], extraRoutes: Parameters<typeof moc
     ),
     ...extraRoutes,
   });
-  const rendered = renderWithProviders(<CardScreen session={session} progress={<p>Progress</p>} />);
+  const rendered = renderWithProviders(
+    <CardScreen session={session} progress={<p>Progress</p>} />,
+    { retry },
+  );
   return { ...rendered, ...routes };
 }
 
@@ -169,37 +182,78 @@ test('a refused create keeps the forms and refreshes the count', async () => {
 });
 
 test('save remains blocked while the authoritative count refreshes', async () => {
-  setup([card]);
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { calls } = setup();
   await screen.findByRole('option', { name: /could have/ });
-  await screen.findByText('1 left');
+  await screen.findByText('2 left');
   const original = vi.mocked(fetch).getMockImplementation()!;
-  let refreshing = false;
   let release!: (response: Response) => void;
   const pendingList = new Promise<Response>((resolve) => {
     release = resolve;
   });
-  vi.mocked(fetch).mockImplementation(async (input, init) => {
-    if (String(input).includes('/cards?')) {
-      refreshing = true;
-      return pendingList;
-    }
-    return original(input, init);
-  });
-  fireEvent.change(screen.getByRole('combobox'), { target: { value: mark.id } });
-  fireEvent.change(screen.getByRole('textbox', { name: 'Heard form' }), {
-    target: { value: 'kuduv' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
-  await waitFor(() => expect(refreshing).toBe(true));
-  expect(screen.getByRole('button', { name: /Sav/ })).toHaveAttribute('aria-disabled', 'true');
-  release(
-    jsonResponse(200, {
-      cards: [card, { ...card, id: 'card-2' }],
-      remaining: 0,
-      next_cursor: null,
-    }),
+  vi.mocked(fetch).mockImplementation(async (input, init) =>
+    String(input).includes('/cards?') ? pendingList : original(input, init),
   );
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: mark.id } });
+  fillHeard('kuduv');
+  fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+  // A slot is still free, so only the unfinished refresh can block the next save.
+  await screen.findByText('1 left');
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  const save = screen.getByRole('button', { name: 'Saving…' });
+  expect(save).toHaveAttribute('aria-disabled', 'true');
+  fillHeard('another sound');
+  fireEvent.click(save);
+  expect(calls.filter((call) => call.method === 'POST' && call.path === path)).toHaveLength(1);
+  release(jsonResponse(200, { cards: [card], remaining: 1, next_cursor: null }));
+  expect(await screen.findByRole('button', { name: 'Save card' })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
+});
+
+test('a saved card stops showing Saving when restarted count reads hang', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const { calls, queryClient } = setup([], {}, true);
+  await screen.findByRole('option', { name: /could have/ });
+  await screen.findByText('2 left');
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let reads = 0;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (!String(input).includes('/cards?')) return original(input, init);
+    reads += 1;
+    return new Promise<Response>(() => {});
+  });
+  const posts = () => calls.filter((call) => call.method === 'POST' && call.path === path);
+  // What useLiveEvents does on each reconnect, faster than any read can finish or fail.
+  const reconnects = async () => {
+    for (let elapsed = 0; elapsed < 6000; elapsed += 1000) {
+      await act(async () => {
+        void queryClient.invalidateQueries({ queryKey: ['cards'] });
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    }
+  };
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: mark.id } });
+  fillHeard('kuduv');
+  fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+  await screen.findByText('1 left');
+  await reconnects();
+  expect(reads).toBeGreaterThan(5);
+  expect(screen.getByRole('button', { name: 'Save card' })).toHaveAttribute(
+    'aria-disabled',
+    'false',
+  );
+  // Without a confirmed count, the two-card limit still holds.
+  fillHeard('another sound');
+  fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
   await screen.findByText('0 left');
+  await reconnects();
+  const save = screen.getByRole('button', { name: 'Save card' });
+  expect(save).toHaveAttribute('aria-disabled', 'true');
+  fillHeard('a third sound');
+  fireEvent.click(save);
+  expect(posts()).toHaveLength(2);
 });
 
 test('a failed count refresh after the second save still blocks a third card', async () => {
@@ -225,6 +279,32 @@ test('a failed count refresh after the second save still blocks a third card', a
   });
   fireEvent.click(save);
   expect(calls.filter((call) => call.method === 'POST' && call.path === path)).toHaveLength(1);
+});
+
+test('a saved card stops showing Saving once the count refresh first fails', async () => {
+  // Reconnecting live events restart the refresh, so its retries may never settle.
+  setup([], {}, true);
+  await screen.findByRole('option', { name: /could have/ });
+  await screen.findByText('2 left');
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let reads = 0;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (!String(input).includes('/cards?')) return original(input, init);
+    reads += 1;
+    return reads === 1
+      ? problem(503, 'unavailable', 'Cards unavailable')
+      : new Promise<Response>(() => {});
+  });
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: mark.id } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Heard form' }), {
+    target: { value: 'kuduv' },
+  });
+  const form = screen.getByRole('combobox').closest('form')!;
+  fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+  await screen.findByText('1 left');
+  await waitFor(() => expect(reads).toBe(2), { timeout: 3000 });
+  expect(form).toHaveAttribute('aria-busy', 'false');
+  expect(screen.getByRole('button', { name: 'Save card' })).toBeVisible();
 });
 
 test('a replay after a lost response does not consume another cached slot', async () => {

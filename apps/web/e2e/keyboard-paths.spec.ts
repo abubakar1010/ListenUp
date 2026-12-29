@@ -8,7 +8,7 @@ import { planServer, TYPED, type Entry, type PlanState } from './keyboard/planSe
 /*
  * AT-7, NFR-USE-2 (#98): a keyboard-only learner completes each plan path, from the
  * library to the finished plan, including marks, a card and the three Shadow rounds.
- * Every control is reached with Tab and used with Enter, Space, arrows or typing;
+ * Every control is reached with Tab or Shift+Tab and used with Enter, Space, arrows or typing;
  * each Tab stop must show a focus indicator. Each path runs at 1280 px and at 360 px
  * (UI-4), where every screen is also checked for sideways scrolling.
  *
@@ -158,7 +158,8 @@ async function dictation(page: Page, steps: number) {
   const player = page.getByRole('region', { name: 'Player' });
   const play = player.getByRole('button', { name: 'Play', exact: true });
   await expect(play).toBeEnabled();
-  await activate(page, play);
+  // The player comes before the text box that arrival focused.
+  await activate(page, play, 'Enter', { back: true, max: 10 });
   await expect(player.getByRole('button', { name: 'Pause' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(play).toBeFocused();
@@ -210,7 +211,8 @@ async function transcript(page: Page, server: PlanState, entry: Entry) {
     page,
     page.getByRole('button', { name: 'Finish Transcript', exact: true }),
     'Enter',
-    { max: 80 },
+    // The marks list, where a Dictation mark was confirmed, comes after Finish Transcript.
+    { max: 80, back: entry !== 'blind' },
   );
   await expect(page.getByRole('combobox', { name: 'Marked phrase' })).toBeVisible();
 }

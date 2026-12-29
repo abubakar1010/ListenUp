@@ -63,9 +63,14 @@ interface TabOptions {
 /**
  * Press Tab (or Shift+Tab) until `target` has focus. Fails when the previous action left
  * focus on the page body (WCAG 2.4.3, as in `expectFocusKept`), when a stop on the way
- * shows no focus indicator (2.4.7), or when `target` is not reached within `max` presses.
- * Tab past the last control leaves the page and comes back at the first, as browsers do;
- * that happens at most once.
+ * shows no focus indicator (2.4.7), when the key moves focus out of the page before
+ * `target`, or when `target` is not reached within `max` presses.
+ *
+ * Going round through the browser's toolbar is not allowed: Playwright cannot do it in
+ * Firefox. It sends the key to the page even while the toolbar has focus, and the page
+ * then focuses its text box again, never its first control. For a real key press Firefox
+ * comes back at the first control (docs/runbooks/cross-browser.md). Use `back` for a
+ * control that comes before the focused one, as a learner would press Shift+Tab.
  */
 export async function tabTo(
   page: Page,
@@ -79,16 +84,11 @@ export async function tabTo(
     test.info().annotations.push({ type: 'known-focus-loss', description: knownFocusLoss });
   } else if (!loaded)
     expect(start.lost, `focus was on the page body before reaching ${String(target)}`).toBe(false);
-  let wrapped = false;
   for (let presses = 0; presses < max; presses++) {
     if (await target.evaluate((el) => el === document.activeElement).catch(() => false)) return;
     await page.keyboard.press(key);
     const focus = await focusIndicator(page);
-    if (focus.lost) {
-      expect(wrapped, `${String(target)} is not in the Tab order`).toBe(false);
-      wrapped = true;
-      continue;
-    }
+    expect(focus.lost, `${key} left the page before reaching ${String(target)}`).toBe(false);
     expect(focus.visible, `no visible focus indicator on ${focus.name}`).toBe(true);
   }
   await expect(target, `not reached with ${max} presses of ${key}`).toBeFocused();
