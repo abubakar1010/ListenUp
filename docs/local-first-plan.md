@@ -23,7 +23,8 @@ are missing:
 - **Gist feedback.** No text-AI provider is enabled, so every gist shows "Feedback unavailable".
   The self-hosted Ollama entry can be enabled locally without a key, but it needs a Compose
   override and a speed check first (Stage 1, step 5).
-- **Shadow feedback and YouTube links.** Both are unbuilt and optional for local use.
+- **Shadow feedback and YouTube links.** Both are unbuilt and optional for local use. Shadow
+  feedback is required for the public launch (Stage 2).
 
 ## What "usable locally" means
 
@@ -49,16 +50,22 @@ cd apps/web && pnpm install && pnpm dev    # web app on http://localhost:5173
 - **Docker Engine 28 or newer.** The `media-data` network uses the isolated gateway mode
   (`infra/compose/compose.yml`), which needs Engine 28.
 - **Tools.** Docker Desktop on WSL 2, Node, and the pnpm version pinned in `apps/web/package.json`.
-- **Network.** Local ports are published on 127.0.0.1 only, because the local passwords are public
-  in this repository. Do not run `pnpm dev --host`. The microphone also needs `localhost`: browsers
+- **Network.** The local passwords are public in this repository, so the ports must be private. That
+  depends on #301, which publishes them on 127.0.0.1 only; until it is merged, `main` publishes them
+  on every network interface. Do not run `pnpm dev --host`. The microphone also needs `localhost`: browsers
   refuse it on a plain-HTTP network address.
 - **The first start is slow.** `media-models` downloads the Whisper and wav2vec2 models, and
-  `media-signatures` downloads the ClamAV signatures, so it needs internet once.
+  `media-signatures` downloads the ClamAV signatures.
+- **Internet is needed regularly, not once.** The models are downloaded once, but the scanner refuses
+  virus signatures older than seven days (ADR 0049). An upload that cannot be scanned is refused and
+  its original is deleted, so it must be uploaded again. After a week or more offline, connect and
+  let `media-signatures` update before uploading.
 - **Memory and CPU.** WSL 2 gets about half of the machine's memory by default. On a 16 GB
   machine, raise it in `%UserProfile%\.wslconfig` (about 10 GB). The
   `worker-media` cap of 18 GB is a ceiling, not a reservation; lowering it adds no memory. The
-  speech models need about 2.8 GB per process (ADR 0034), and `llm` is capped at 6 GB. Check
-  speech and `llm` running together.
+  speech models need about 2.8 GB per process, or about 5.6 GB for two (ADR 0034). The media
+  worker has two job slots, so two speech jobs can run at once. `llm` is capped at 6 GB, so two
+  speech processes and `llm` can together exceed 10 GB. Check them running together.
 - **Data.** Use `docker compose down`; `down -v` deletes the database, the clips and any backup in
   local storage.
 - **Sign-in.** Google sign-in is optional; leave the Google variables empty and use email.
@@ -82,10 +89,22 @@ Groq locally would need a code change and an API key, and would send gists to Gr
 ## Stage 1: the local milestone, in order
 
 1. **Prepare the machine.** Install Docker Desktop and pnpm and set the WSL memory limit.
-2. **Safe defaults before the first run.** Publish ports on loopback only, keep Unix line endings
-   (`.gitattributes`: a Windows checkout otherwise changes the hash-locked AI prompts), and merge
-   #299, which replaces a Vite version with a critical advisory. #297, #298, #283 and #287 have
-   failing checks, so fix or close them one at a time; none blocks local use.
+2. **Safe defaults before the first run.** Merge #301. It publishes ports on loopback only and adds
+   `.gitattributes` to keep Unix line endings (a Windows checkout otherwise changes the hash-locked
+   AI prompts). #299, which replaces a Vite version with a critical advisory, is merged. #297, #298,
+   #283 and #287 have failing checks, so fix or close them one at a time; none blocks local use.
+
+   **On an existing Windows checkout, check the files out again.** Pulling #301 does not rewrite
+   files that are already on disk, and neither does `git checkout -- .`. After pulling it, run this
+   in each existing checkout. `git reset --hard` discards uncommitted changes to tracked files, so
+   continue only if `git status --short` shows none:
+
+   ```sh
+   git status --short
+   git rm -r -q --cached .
+   git reset --hard
+   git ls-files --eol    # no line should contain "w/crlf"
+   ```
 3. **Bring the stack up.** Let the models download, sign up, and take one upload through the whole
    plan. Fix what breaks.
 4. **Real backups, before relying on it.** The `backup` profile writes to the same storage volume
@@ -108,7 +127,7 @@ Groq locally would need a code change and an API key, and would send gists to Gr
 
 ## Stage 1b: nice to have locally
 
-- **Shadow feedback.** #291 (speed spike), then #80 (real speech provider), then #82 and #83
+- **Shadow feedback.** Optional here, but required for the public launch (Stage 2). #291 (speed spike), then #80 (real speech provider), then #82 and #83
   (merged, kept open until a real provider exists), #84 (feedback and the learner retry, gap G-9),
   #85 and #86. The launch target is under 50 s per round; B3 measured a p95 of 81.9 s on two
   threads ([report](spikes/21-b3-round-latency.md)). A slower round may be acceptable for one
@@ -127,7 +146,22 @@ Groq locally would need a code change and an API key, and would send gists to Gr
 - **Launch checks:** #114 and decisions D-1 to D-6, #155, #94, #216, #232, #233,
   #234, #99, #98, #118. The nightly cross-browser run has not passed since 2026-10-31: Firefox fails
   the keyboard paths.
-- **AI quality for other learners:** #106, #107, #109, #110, #111, and proposals P-1, P-2, P-4.
+- **Shadow scoring, a launch requirement** ([owner decision of 2026-11-23, #119](https://github.com/abubakar1010/ListenUp/issues/119#issuecomment-7104062123)):
+  - Speed: #291 brings a round under 50 s on the stage 0 host, or the owner picks a fallback (a
+    relaxed target, more CPU or a GPU).
+  - Filler words: the #22 benchmark (B4) passes, or filler counts ship labelled "estimate". The
+    issue is closed, but the benchmark has not been recorded as run.
+  - Real provider: #80, which also lets #82 and #83 close.
+  - Features: #84 (written feedback), #85 (three-round comparison) and #86 (patterns and exercises).
+  - Quality: #107, #110 and #111 below. The #107 recordings have the longest lead time.
+- **AI quality for other learners:** #106, #107, #109, #110, #111, and proposals P-1, P-2 and P-4 in
+  the [#114 test map](validation/114-acceptance-test-map.md#proposed-issues-not-created).
+- **YouTube intake:** #17, #37, #38, #46, #40, in that order. It is in scope for launch behind its
+  flag, which stays off in production until the legal review clears it (`docs/workflow.md`). #19
+  still needs its hand-labelled check before creator captions can be used (ADR 0056); until then,
+  captioned videos are transcribed like any other.
+- **Design:** #117, the remaining reviews of the built screens against the final design.
+- **Release images:** #231 (amd64 and arm64). A nice-to-have, because the stage 0 host is x86 (#119).
 - **Legal:** #102, #103, #113, #181, and the YouTube halves of #105 and #93. Written legal advice is
   needed before the beta.
 - **Operations:** alerts and observability (ADR 0031), off-site nightly backups and the first
