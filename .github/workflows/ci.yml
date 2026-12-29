@@ -405,8 +405,22 @@ jobs:
         target: [api, worker, worker-media, backup]
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The change check needs the merge base.
+          fetch-depth: 0
+      - id: changes
+        name: Decide whether this image needs a build
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          build=$(bash .github/scripts/backend-images-changed.sh)
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
+        if: steps.changes.outputs.build == 'true'
       - uses: docker/build-push-action@v7
+        if: steps.changes.outputs.build == 'true'
         with:
           context: .
           file: infra/docker/backend.Dockerfile
