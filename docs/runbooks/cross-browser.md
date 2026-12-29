@@ -35,6 +35,7 @@ E2E_BROWSERS=webkit pnpm e2e --project=webkit
 ## Known differences
 
 - macOS WebKit (Safari's engine): Tab skips buttons and links, so the fixture presses Option+Tab; a mouse click does not focus a button; the arrow keys open a native select instead of changing it (two specs skip on macOS WebKit for this); request headers and Blob bodies are not visible to the test. See ADR 0080.
+- Firefox: a test cannot Tab past the end of the page and come round to the start. Playwright (and WebDriver) sends the key to the page even while the browser's toolbar has focus, and the page focuses its text box or last control again, so the controls before it are never reached. This is not an app bug: with Tab sent to the browser window, as a real key press is, Firefox 162 goes through its toolbar and back to the first control. The keyboard helpers (`e2e/keyboard/keys.ts`) therefore fail in every browser when Tab leaves the page; reach an earlier control with Shift+Tab (`back: true`).
 - Firefox starts audio about 2 s late behind a null sink, so "Hear start" (stopped by a 3 s wall-clock timer) plays about 1 s; its test accepts that on Firefox only and records a `finding` annotation.
 - The admin "retry a failed job" test is occasionally flaky on WebKit (it also fails about 1 in 10 on the original spec); CI retries once.
 

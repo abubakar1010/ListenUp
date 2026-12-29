@@ -11,7 +11,7 @@ either tool can build or review a story using the prompts below.
 1. **Ready (owner).** The issue has acceptance criteria and its dependencies are merged. A story whose blocker is open waits; it is not built around the gap. Actual-server performance validation may be deferred under the development/staging policy below; implementation dependencies remain blockers.
 2. **Plan (complex stories only).** A story that adds a module, changes the data model, or touches security, privacy or AI grading starts with a plan of 10 to 15 lines: files to change, data changes and migration, risks, and the tests that prove each acceptance criterion. The owner approves or corrects it before any code.
 3. **Build with TDD.** Follow [the testing policy](testing.md): write and run a focused failing test before implementing each behavior, make it pass, then refactor with tests green. Bug fixes start with a failing regression test. Record actual red/green evidence and acceptance-criterion-to-test mappings as you work. Run targeted tests during each cycle; run the full applicable checks once before the pull request (the checklist below). Prepare one pull request for the story; open it when requested, following `CLAUDE.md`.
-4. **CI.** Every push runs the full suites, coverage reporting, the image builds and the vulnerability scan. Pull requests also require at least 90% coverage of changed executable lines in each application. A red build is fixed in the same pull request.
+4. **CI.** Every pull request, and every push to `main`, runs the full suites, coverage reporting and the vulnerability scan. Pull requests build the backend images only when an image build input changed; `main` always builds them. Pull requests also require at least 90% coverage of changed executable lines in each application. A red build is fixed in the same pull request.
 5. **Review.** A fresh session in Claude Code or Codex reviews the pull request using the review prompt below. In Claude Code, `/code-review <number> medium` is available when that command is installed. Its findings and the owner's answers to policy questions are fixed in the same pull request, followed by the affected checks. Re-review material changes; required CI checks must pass before merge. Review actual red/green evidence, assertion quality, uncovered branches and relevant failure cases per `docs/testing.md`; CI cannot establish test-first chronology.
 6. **Merge (owner).** Merge, close the session, and start the next story from `main`.
 
@@ -38,7 +38,8 @@ Owner decisions of 2026-10-28 (backlog index #119):
   in scope for launch behind that flag (D10) and the repository default stays off.
 - Other open dependencies keep the Ready rule above. In particular the YouTube
   chain runs in order (#17, #37, #38, then #46 and the YouTube halves of #93 and #105, then #40 and #113), and Shadow grading
-  (#80, then #82 to #86) waits on #21 and #22, which need the Arm host (#16).
+  (#80, then #82 to #86) waits on #21 and #22. Under exception E4 below, #21 and
+  #22 run on GitHub's Arm runners and no longer wait for the host (#16).
 
 Run two or three sessions at once on stories that touch different areas. Each has its own branch and pull request, so nothing needs merging by hand.
 
@@ -48,6 +49,21 @@ without #21 or #22. The real-model local provider and B3 budget criterion still
 wait for both. #82–#86 may be built against the fake provider only after the port
 is merged; other dependencies still apply. This does not close #80. See
 [ADR 0074](adr/0074-speech-assessment-contract-split.md).
+
+Owner exception E4 (approved 2026-11-01, [#119 comment](https://github.com/abubakar1010/ListenUp/issues/119#issuecomment-6559104401))
+moves the speech benchmarks off the stage 0 host: #21 (B3), #22 (B4), the B1 to
+B4 rerun in #233 and the open #232 criteria run on the GitHub-hosted
+`ubuntu-24.04-arm` runner from a `workflow_dispatch` workflow, in parallel with
+#16 and outside the host lock. The method in that comment is required: record the
+runner facts, limit each run to 2 threads in a `--cpus=2` container without swap,
+run each benchmark on at least 3 workflow runs and judge the worst run's p95, and
+label every result "CI-runner evidence (E4)". The repository is public, so only
+openly licensed or consented-for-release audio may be used, never learner,
+golden-set, YouTube or voice-consent recordings; #22 stops and asks the owner if
+no suitable open corpus exists. #17, B5 and the load test (#94, #216), the gate
+#155, the deploy #112, and #233's B5 run, `mem_limit` and learner capacity stay on
+the real host; one spot check there confirms or replaces the runner figures once
+the host exists. E4 amends ADR 0073 decision 3.
 
 Each cloud task already has an isolated checkout; use it without creating a
 worktree unless the owner asks. Start a new story from current `main` on one
@@ -180,5 +196,5 @@ and a passing local check do not replace these gates.
 
 - One long session that coordinates many helpers: each step resends the whole history, and helpers start cold.
 - Pull requests that carry several stories: they are slow to review and hide bugs.
-- Repeating the full suites while working: CI runs them on every push.
+- Repeating the full suites while working: CI runs them on every pull request update.
 - Assuming Claude hooks, slash commands or GitHub event wakeups exist in Codex. Check CI when handing off or when the owner resumes work; use event-driven follow-up only where it is configured.
