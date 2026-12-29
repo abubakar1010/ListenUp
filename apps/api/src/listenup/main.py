@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 
 from listenup import __version__
+from listenup import models as _models  # noqa: F401  (registers every table)
 from listenup.modules.admin import api as admin_api
 from listenup.modules.blind import api as blind_api
 from listenup.modules.cards import api as cards_api
