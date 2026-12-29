@@ -54,6 +54,10 @@ uv run pytest -m performance --no-cov
 
 From `apps/web`, run `pnpm test:coverage`. Reports are written under each application's `coverage/` directory. Backend wall-clock performance budgets run separately without instrumentation so coverage overhead does not distort them; plain `uv run pytest` still includes those tests. CI uses the same split and both required-service flags so missing services fail instead of skipping.
 
+The backend suite is limited by CPU. CI deals the tests out over three machines with `--shard INDEX/3` (`tests/sharding.py`), runs four workers on each with `-n 4 --dist loadgroup`, and joins the coverage of all three before the gate. The required check `Backend (lint, types, boundaries, tests)` passes only when every part passed. To use every core locally, add `-n auto --dist loadgroup` to the coverage command.
+
+Each worker has its own database, but PostgreSQL roles, the list of databases and server settings are shared by all of them. A test that creates a login role uses `ensure_login_role` from `tests/integration/conftest.py`, a test that reads `pg_stat_activity` filters by `current_database()` or its own application name, and tests that must not overlap share a `pytest.mark.xdist_group`.
+
 ## Applicability and review evidence
 
 Pure documentation, formatting, generated output and changes without executable behavior do not need artificial failing tests. State why TDD is not applicable and record an appropriate validation (for example formatting, schema regeneration or configuration validation). A behavior-preserving refactor starts with green characterization/regression tests and ends with them green; it does not require inventing a new behavior to get Red. A dependency or configuration change that alters behavior still needs tests of that behavior.
