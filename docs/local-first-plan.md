@@ -29,7 +29,8 @@ are missing:
 
 1. `docker compose up --build` starts the backend, and `pnpm dev` serves the web app at
    http://localhost:5173.
-2. Sign-up works with email. The verification email arrives in Mailpit at http://localhost:8025.
+2. Sign-up works with email and signs you in at once; the app sends no verification email. Other
+   mail, such as a password reset, arrives in Mailpit at http://localhost:8025.
 3. An uploaded clip converts, and the local `faster-whisper` model writes its transcript.
 4. Blind, Dictation, Transcript, Cards and Shadow recording all work.
 5. Gists get feedback from a model running on the same machine.
@@ -85,8 +86,8 @@ Groq locally would need a code change and an API key, and would send gists to Gr
    (`.gitattributes`: a Windows checkout otherwise changes the hash-locked AI prompts), and merge
    #299, which replaces a Vite version with a critical advisory. #297, #298, #283 and #287 have
    failing checks, so fix or close them one at a time; none blocks local use.
-3. **Bring the stack up.** Let the models download, sign up through Mailpit, and take one upload
-   through the whole plan. Fix what breaks.
+3. **Bring the stack up.** Let the models download, sign up, and take one upload through the whole
+   plan. Fix what breaks.
 4. **Real backups, before relying on it.** The `backup` profile writes to the same storage volume
    as the clips, and it covers the database only (ADR 0032). Copy the dumps and the storage data to
    another drive, and test one restore.
