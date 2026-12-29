@@ -23,15 +23,17 @@ open for them.
 ## Keyboard runs of the plan paths
 
 `e2e/keyboard-paths.spec.ts` starts in the library and finishes each path. Every
-control is reached with Tab (Shift+Tab for the Blind checkbox, which comes before
-Dictation), never with `focus()` or a click, and is used with Enter, Space, arrows or
-typing. The helpers in `e2e/keyboard/keys.ts` fail when:
+control is reached with Tab (Shift+Tab for a control before the focused one: the Blind
+checkbox, Dictation's Play, and Finish Transcript from the marks list), never with
+`focus()` or a click, and is used with Enter, Space, arrows or typing. The helpers in `e2e/keyboard/keys.ts` fail when:
 
 - a Tab stop shows no focus indicator, an outline of at least 2 px or a box-shadow ring
   (WCAG 2.4.7). Native `<audio controls>` is exempt: Chromium draws the ring on the
   control's inner buttons, which `getComputedStyle` cannot see (manual check 7.8);
 - focus is on the page body when the next control is sought (2.4.3), except right after
-  a page load. Tab past the last control wraps once, as browsers do;
+  a page load;
+- Tab leaves the page before the target is reached. Playwright cannot go round through
+  Firefox's toolbar ([runbook](../runbooks/cross-browser.md#known-differences));
 - the target is not reached within its number of presses;
 - at 360 px the page scrolls sideways (UI-4).
 
