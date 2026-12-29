@@ -56,7 +56,7 @@ Run from the repository root unless a directory is given.
 - `pnpm size` — after `pnpm build`, fails if the initial JavaScript is over 200 KB gzip.
 - `LISTENUP_API_URL=http://localhost:8103 pnpm dev` — point the dev proxy at another API.
 
-**CI** (`.github/workflows/ci.yml`) runs all of the above on every push, plus Docker image builds and dependency vulnerability scans.
+**CI** (`.github/workflows/ci.yml`) runs all of the above on every pull request and on pushes to `main`, plus dependency vulnerability scans and Docker image builds (on a pull request, only when an image build input changed).
 
 TypeScript is pinned to 6.x because typescript-eslint does not support TypeScript 7 yet.
 

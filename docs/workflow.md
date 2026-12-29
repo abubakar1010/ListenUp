@@ -11,7 +11,7 @@ either tool can build or review a story using the prompts below.
 1. **Ready (owner).** The issue has acceptance criteria and its dependencies are merged. A story whose blocker is open waits; it is not built around the gap. Actual-server performance validation may be deferred under the development/staging policy below; implementation dependencies remain blockers.
 2. **Plan (complex stories only).** A story that adds a module, changes the data model, or touches security, privacy or AI grading starts with a plan of 10 to 15 lines: files to change, data changes and migration, risks, and the tests that prove each acceptance criterion. The owner approves or corrects it before any code.
 3. **Build with TDD.** Follow [the testing policy](testing.md): write and run a focused failing test before implementing each behavior, make it pass, then refactor with tests green. Bug fixes start with a failing regression test. Record actual red/green evidence and acceptance-criterion-to-test mappings as you work. Run targeted tests during each cycle; run the full applicable checks once before the pull request (the checklist below). Prepare one pull request for the story; open it when requested, following `CLAUDE.md`.
-4. **CI.** Every push runs the full suites, coverage reporting, the image builds and the vulnerability scan. Pull requests also require at least 90% coverage of changed executable lines in each application. A red build is fixed in the same pull request.
+4. **CI.** Every pull request, and every push to `main`, runs the full suites, coverage reporting and the vulnerability scan. Pull requests build the backend images only when an image build input changed; `main` always builds them. Pull requests also require at least 90% coverage of changed executable lines in each application. A red build is fixed in the same pull request.
 5. **Review.** A fresh session in Claude Code or Codex reviews the pull request using the review prompt below. In Claude Code, `/code-review <number> medium` is available when that command is installed. Its findings and the owner's answers to policy questions are fixed in the same pull request, followed by the affected checks. Re-review material changes; required CI checks must pass before merge. Review actual red/green evidence, assertion quality, uncovered branches and relevant failure cases per `docs/testing.md`; CI cannot establish test-first chronology.
 6. **Merge (owner).** Merge, close the session, and start the next story from `main`.
 
@@ -196,5 +196,5 @@ and a passing local check do not replace these gates.
 
 - One long session that coordinates many helpers: each step resends the whole history, and helpers start cold.
 - Pull requests that carry several stories: they are slow to review and hide bugs.
-- Repeating the full suites while working: CI runs them on every push.
+- Repeating the full suites while working: CI runs them on every pull request update.
 - Assuming Claude hooks, slash commands or GitHub event wakeups exist in Codex. Check CI when handing off or when the owner resumes work; use event-driven follow-up only where it is configured.
