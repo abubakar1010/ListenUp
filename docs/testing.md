@@ -56,7 +56,7 @@ From `apps/web`, run `pnpm test:coverage`. Reports are written under each applic
 
 The backend suite is limited by CPU. CI deals the tests out over three machines with `--shard INDEX/3` (`tests/sharding.py`), runs four workers on each with `-n 4 --dist loadgroup`, and joins the coverage of all three before the gate. The required check `Backend (lint, types, boundaries, tests)` passes only when every part passed. To use every core locally, add `-n auto --dist loadgroup` to the coverage command.
 
-Each worker has its own database, but PostgreSQL roles, the list of databases and server settings are shared by all of them. A test that creates a login role uses `ensure_login_role` from `tests/integration/conftest.py`, a test that reads `pg_stat_activity` filters by `current_database()` or its own application name, and tests that must not overlap share a `pytest.mark.xdist_group`.
+Tests run in any order and any combination, so a test never counts on, or trips over, rows and objects that another test left behind. Each worker has its own database, but PostgreSQL roles, the list of databases and server settings are shared by all of them. A test that creates a login role uses `ensure_login_role` from `tests/integration/conftest.py`, a test that reads `pg_stat_activity` filters by `current_database()` or its own application name, and tests that must not overlap share a `pytest.mark.xdist_group`.
 
 ## Applicability and review evidence
 

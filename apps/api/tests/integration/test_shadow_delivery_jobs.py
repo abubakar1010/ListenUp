@@ -230,7 +230,14 @@ def run_round(migrated_url, recorded, storage, monkeypatch):
 def test_round_job_persists_measures_provenance_and_one_event(migrated_url, recorded, run_round):
     from listenup.platform.events import EventType
 
+    def metered() -> int:
+        with psycopg.connect(migrated_url) as db:
+            return db.execute(
+                "SELECT count(*) FROM ai.calls WHERE provider='fake-assessment'"
+            ).fetchone()[0]
+
     run, calls, published, _ = run_round
+    before = metered()
     run()
     run()
     round_id, learner, _ = recorded
@@ -241,11 +248,8 @@ def test_round_job_persists_measures_provenance_and_one_event(migrated_url, reco
             [round_id],
         ).fetchone()
     assert status == "scored"
-    with psycopg.connect(migrated_url) as db:
-        # Metered in the database the job runs against, once; the rerun is a no-op.
-        assert db.execute(
-            "SELECT count(*) FROM ai.calls WHERE provider='fake-assessment'"
-        ).fetchone() == (1,)
+    # Metered in the database the job runs against, once; the rerun is a no-op.
+    assert metered() == before + 1
     assert {"timing", "fluency", "fillers", "completeness"} <= set(measures)
     assert measures["timing"]["reason"] == "playback_offset_unknown"
     assert measures["completeness"]["score"] == 100
