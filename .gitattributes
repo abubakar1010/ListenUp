@@ -1,0 +1,3 @@
+# Unix line endings everywhere: the files are mounted into Linux containers and the AI
+# prompts are locked by hash (ai/prompts/manifest.json).
+* text=auto eol=lf
