@@ -49,6 +49,7 @@ dev = [
     "diff-cover>=10.6.0",
     "types-authlib>=1.8.0.20260911",
     "praat-parselmouth==0.4.7",
+    "pytest-xdist>=3.6",
 ]
 
 [build-system]
