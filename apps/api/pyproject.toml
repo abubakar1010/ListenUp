@@ -11,7 +11,9 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0",
     "alembic>=1.13",
     "psycopg[binary]>=3.2",
-    "procrastinate>=2.0",
+    # Exact: the queue tables are created from this version's SQL, so an upgrade needs a
+    # migration and the new vendored schema (ADR 0015).
+    "procrastinate==3.10.0",
     "boto3>=1.35",
     "argon2-cffi>=23.1",
     "opentelemetry-api>=1.30",
