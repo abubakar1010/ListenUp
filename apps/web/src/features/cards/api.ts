@@ -1,6 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  hashKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
+import { POLL_INTERVAL_MS } from '../../events/useLiveEvents';
 import { sessionKey, SESSIONS_LIST_KEY } from '../session/api';
 import { LIBRARY_KEY } from '../library/useLibrary';
 
@@ -32,6 +39,38 @@ export function useCardSuggestions(id: string) {
       ),
   });
 }
+/**
+ * How long a save waits for the count refresh. While live events are down the refresh is
+ * restarted every POLL_INTERVAL_MS, so a read slower than that may never finish or fail.
+ */
+const REFRESH_WAIT_MS = POLL_INTERVAL_MS;
+/**
+ * Refresh the saved cards. Resolves when the read succeeds or first fails, or after
+ * REFRESH_WAIT_MS. The read itself carries on. Ending the wait early is safe: the confirmed
+ * write has already updated the count, and the server enforces the two-card limit.
+ */
+function refreshCards(client: QueryClient, id: string): Promise<void> {
+  const queryKey = cardsKey(id);
+  const queryHash = hashKey(queryKey);
+  return new Promise((resolve) => {
+    const unsubscribe = client.getQueryCache().subscribe((event) => {
+      if (
+        event.type === 'updated' &&
+        event.query.queryHash === queryHash &&
+        event.action.type === 'failed'
+      ) {
+        settle();
+      }
+    });
+    const timer = setTimeout(settle, REFRESH_WAIT_MS);
+    function settle() {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve();
+    }
+    void client.invalidateQueries({ queryKey }).then(settle);
+  });
+}
 export function useCreateCard(id: string, onCreated: () => void) {
   const client = useQueryClient();
   return useMutation({
@@ -54,7 +93,7 @@ export function useCreateCard(id: string, onCreated: () => void) {
         };
       });
       onCreated();
-      return client.invalidateQueries({ queryKey: cardsKey(id) });
+      return refreshCards(client, id);
     },
     onError: () => {
       void client.invalidateQueries({ queryKey: cardsKey(id) });
