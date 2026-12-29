@@ -1,0 +1,26 @@
+# Opt-in local gist feedback from the self-hosted model (ADR 0037, ADR 0046).
+# Start and stop it as described in docs/runbooks/local-ollama.md, from the repository
+# root and after compose.yaml:
+#
+#   docker compose -f compose.yaml -f infra/compose/compose.ollama.yml --profile llm up --build
+#
+# Paths here resolve from the repository root, the folder of the first -f file.
+# The llm service is not changed: it publishes no port and only the stack reaches it.
+services:
+  api:
+    environment:
+      LISTENUP_AI_CONFIG: /etc/listenup/ai.ollama.yaml
+    volumes:
+      - &ai-config
+        type: bind
+        source: ./infra/compose/ai.ollama.yaml
+        target: /etc/listenup/ai.ollama.yaml
+        read_only: true
+        bind:
+          create_host_path: false
+
+  worker:
+    environment:
+      LISTENUP_AI_CONFIG: /etc/listenup/ai.ollama.yaml
+    volumes:
+      - *ai-config
