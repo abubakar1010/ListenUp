@@ -6,6 +6,7 @@ name: Deploy check
 
 on:
   push:
+    branches: [main]
     paths:
       - infra/**
       - apps/web/**
@@ -84,8 +85,22 @@ jobs:
           - {image: edge, file: infra/docker/web.Dockerfile, target: edge}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The change check needs the merge base.
+          fetch-depth: 0
+      - id: changes
+        name: Decide whether this image needs a build
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          build=$(bash .github/scripts/backend-images-changed.sh)
+          echo "build=$build" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
+        if: matrix.image == 'edge' || steps.changes.outputs.build == 'true'
       - uses: docker/build-push-action@v7
+        if: matrix.image == 'edge' || steps.changes.outputs.build == 'true'
         with:
           context: .
           file: ${{ matrix.file }}
@@ -99,7 +114,7 @@ jobs:
       # Building is not enough: the arm64 speech libraries (a compiled Praat, int8
       # wav2vec2) must give the results amd64 gives. The script holds the amd64 figures.
       - name: Speech runtime check (arm64)
-        if: matrix.image == 'worker-media'
+        if: matrix.image == 'worker-media' && steps.changes.outputs.build == 'true'
         run: |
           docker run --rm -v "$PWD/infra/scripts:/checks:ro" -e TORCH_HOME=/tmp/torch \
             listenup-worker-media:arm64-check python /checks/check-speech-runtime.py

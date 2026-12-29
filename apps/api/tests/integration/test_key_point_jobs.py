@@ -320,7 +320,7 @@ async def test_missing_transcript_retries_without_calling_ai(
 
 
 def test_worker_registers_key_point_jobs():
-    from listenup.worker import JOB_MODULES
+    from listenup.job_modules import JOB_MODULES
 
     assert "listenup.modules.grading.jobs" in JOB_MODULES
 

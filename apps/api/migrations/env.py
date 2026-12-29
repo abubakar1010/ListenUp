@@ -12,21 +12,8 @@ from typing import Any
 from alembic import context
 from sqlalchemy import create_engine, text
 
+from listenup import models as _models  # noqa: F401  (registers the tables)
 from listenup.ai import models as _ai_models  # noqa: F401
-from listenup.modules.admin import models as _admin_models  # noqa: F401
-from listenup.modules.analytics import models as _analytics_models  # noqa: F401
-from listenup.modules.blind import models as _blind_models  # noqa: F401
-from listenup.modules.cards import models as _cards_models  # noqa: F401
-from listenup.modules.content import models as _content_models  # noqa: F401
-from listenup.modules.dictation import models as _dictation_models  # noqa: F401
-from listenup.modules.export import models as _export_models  # noqa: F401
-from listenup.modules.grading import models as _grading_models  # noqa: F401
-from listenup.modules.identity import models as _identity_models  # noqa: F401
-from listenup.modules.practice import models as _practice_models  # noqa: F401
-from listenup.modules.review import models as _review_models  # noqa: F401
-from listenup.modules.shadow import models as _shadow_models  # noqa: F401
-from listenup.modules.transcript import models as _transcript_models  # noqa: F401
-from listenup.platform import models as _platform_models  # noqa: F401
 from listenup.platform.config import get_settings
 from listenup.platform.db import APP_SCHEMAS, Base, to_sqlalchemy_url
 
