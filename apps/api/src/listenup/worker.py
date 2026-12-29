@@ -19,7 +19,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from listenup import models as _models  # noqa: F401  (registers every table)
+from listenup import models as _models  # noqa: F401  (registers the tables)
 from listenup.ai.gateway import get_gateway
 from listenup.ai.ports import Role
 from listenup.job_modules import JOB_MODULES

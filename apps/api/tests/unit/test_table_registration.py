@@ -53,7 +53,7 @@ def test_every_models_file_is_registered() -> None:
     files = {
         ".".join(("listenup", *path.relative_to(PACKAGE).with_suffix("").parts))
         for path in PACKAGE.glob("*/**/models.py")
-        if "evals" not in path.parts  # report models, not tables
+        if path.relative_to(PACKAGE).parts[0] != "ai"  # loads its own (listenup/models.py)
     }
     loaded = run_fresh("import sys, listenup.models; print(' '.join(sys.modules))").split()
     assert files

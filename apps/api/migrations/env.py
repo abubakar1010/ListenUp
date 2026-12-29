@@ -12,7 +12,8 @@ from typing import Any
 from alembic import context
 from sqlalchemy import create_engine, text
 
-from listenup import models as _models  # noqa: F401  (registers every table)
+from listenup import models as _models  # noqa: F401  (registers the tables)
+from listenup.ai import models as _ai_models  # noqa: F401
 from listenup.platform.config import get_settings
 from listenup.platform.db import APP_SCHEMAS, Base, to_sqlalchemy_url
 

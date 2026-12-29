@@ -1,12 +1,14 @@
-"""Every table definition, in one place.
+"""Every table definition outside the AI layer, in one place.
 
 SQLAlchemy resolves a foreign key by looking its parent table up among the models imported
 so far, and modules import only their own, so each entry point (the API, the workers and the
 migrations) imports this file. A new `models.py` is added here;
 tests/unit/test_table_registration.py fails when one is missing.
+
+The AI layer loads its own tables: only grading, transcript and the worker may import it
+(ADR 0028), and no other table references them.
 """
 
-from listenup.ai import models as _ai_models  # noqa: F401
 from listenup.modules.admin import models as _admin_models  # noqa: F401
 from listenup.modules.analytics import models as _analytics_models  # noqa: F401
 from listenup.modules.blind import models as _blind_models  # noqa: F401
