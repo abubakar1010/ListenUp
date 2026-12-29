@@ -1,5 +1,6 @@
 """API entry point: `uvicorn listenup.main:app`."""
 
+import importlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -7,6 +8,7 @@ from fastapi import APIRouter, FastAPI
 
 from listenup import __version__
 from listenup import models as _models  # noqa: F401  (registers every table)
+from listenup.job_modules import JOB_MODULES
 from listenup.modules.admin import api as admin_api
 from listenup.modules.blind import api as blind_api
 from listenup.modules.cards import api as cards_api
@@ -46,6 +48,8 @@ def health() -> dict[str, str]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.log_json)
+    for module in JOB_MODULES:  # so that `enqueue` knows every job
+        importlib.import_module(module)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
