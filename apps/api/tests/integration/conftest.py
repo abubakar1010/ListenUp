@@ -134,6 +134,40 @@ def fresh_rate_counters(request: pytest.FixtureRequest) -> None:
         connection.execute("DELETE FROM ops.rate_counters")
 
 
+def ensure_login_role(url: str, name: str, password: str, member_of: str) -> None:
+    """Create a login role that has only `member_of`'s rights, unless it exists."""
+    # Roles are shared by every database on the server; parallel test runs race
+    # here, so a refused attempt retries (as the baseline migration does).
+    statement = sql.SQL("""
+        DO $$
+        DECLARE
+          attempt int;
+        BEGIN
+          FOR attempt IN 1..20 LOOP
+            BEGIN
+              IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = {literal}) THEN
+                CREATE ROLE {name} LOGIN PASSWORD {password};
+              END IF;
+              GRANT {member_of} TO {name};
+              RETURN;
+            EXCEPTION WHEN internal_error OR unique_violation OR duplicate_object THEN
+              IF attempt = 20 THEN
+                RAISE;
+              END IF;
+              PERFORM pg_sleep(0.05 * attempt);
+            END;
+          END LOOP;
+        END $$;
+    """).format(
+        literal=sql.Literal(name),
+        name=sql.Identifier(name),
+        password=sql.Literal(password),
+        member_of=sql.Identifier(member_of),
+    )
+    with psycopg.connect(url, autocommit=True) as connection:
+        connection.execute(statement)
+
+
 @pytest.fixture(scope="session")
 def api_role_url(migrated_url: str) -> str:
     """A login role with only listenup_api's rights, so row-level security applies.
@@ -141,30 +175,7 @@ def api_role_url(migrated_url: str) -> str:
     The migration owner bypasses row-level security, so tests that connect as it
     would miss a query that the real API role cannot see.
     """
-    with psycopg.connect(migrated_url, autocommit=True) as connection:
-        # Roles are shared by every database on the server; parallel test runs race
-        # here, so a refused attempt retries (as the baseline migration does).
-        connection.execute("""
-            DO $$
-            DECLARE
-              attempt int;
-            BEGIN
-              FOR attempt IN 1..20 LOOP
-                BEGIN
-                  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'listenup_api_test') THEN
-                    CREATE ROLE listenup_api_test LOGIN PASSWORD 'listenup-test';
-                  END IF;
-                  GRANT listenup_api TO listenup_api_test;
-                  RETURN;
-                EXCEPTION WHEN internal_error OR unique_violation OR duplicate_object THEN
-                  IF attempt = 20 THEN
-                    RAISE;
-                  END IF;
-                  PERFORM pg_sleep(0.05 * attempt);
-                END;
-              END LOOP;
-            END $$;
-        """)
+    ensure_login_role(migrated_url, "listenup_api_test", "listenup-test", "listenup_api")
     params = psycopg.conninfo.conninfo_to_dict(migrated_url)
     params.update(user="listenup_api_test", password="listenup-test")
     return conninfo_to_url(psycopg.conninfo.make_conninfo(**params))  # type: ignore[arg-type]
