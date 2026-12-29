@@ -73,7 +73,14 @@ services:
     depends_on:
       storage:
         condition: service_healthy
-    entrypoint: ["sh", "-c", "echo 's3.bucket.create -name listenup' | weed shell -master=storage:9333"]
+    # Creating a bucket that exists is an error, so every start but the first would fail and
+    # keep worker-media from starting. The listing decides whether the bucket is ready.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        echo 's3.bucket.create -name listenup' | weed shell -master=storage:9333
+        echo 's3.bucket.list' | weed shell -master=storage:9333 | grep -Eq '^[[:space:]]*listenup[[:space:]]'
 
   mailpit:
     image: axllent/mailpit:latest
