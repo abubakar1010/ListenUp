@@ -441,8 +441,8 @@ async def test_a_failing_hook_cannot_swallow_the_ready_event_and_is_retried(
 def test_every_worker_pool_that_runs_the_transcript_job_registers_the_dictation_hooks():
     import importlib
 
+    from listenup.job_modules import JOB_MODULES
     from listenup.modules.transcript import service as transcript
-    from listenup.worker import JOB_MODULES
 
     for module in JOB_MODULES:
         importlib.import_module(module)

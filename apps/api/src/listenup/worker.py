@@ -19,8 +19,10 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from listenup import models as _models  # noqa: F401  (registers the tables)
 from listenup.ai.gateway import get_gateway
 from listenup.ai.ports import Role
+from listenup.job_modules import JOB_MODULES
 from listenup.platform.config import get_settings
 from listenup.platform.database import Database
 from listenup.platform.jobs import (
@@ -38,25 +40,6 @@ from listenup.platform.telemetry import configure_telemetry, shutdown_telemetry
 logger = logging.getLogger(__name__)
 
 READY_FILE = Path(tempfile.gettempdir()) / "listenup-worker-ready"
-
-# Modules whose job handlers this process registers. Each feature story adds its
-# module's jobs package here.
-JOB_MODULES: list[str] = [
-    "listenup.platform.telemetry_relay",
-    "listenup.ai.jobs",
-    "listenup.modules.identity.jobs",
-    "listenup.modules.admin.jobs",
-    "listenup.modules.content.jobs",
-    "listenup.modules.library.jobs",
-    "listenup.modules.cards.jobs",
-    "listenup.modules.transcript.jobs",
-    "listenup.modules.grading.jobs",
-    "listenup.modules.blind.jobs",
-    "listenup.modules.dictation.jobs",
-    "listenup.modules.export.jobs",
-    "listenup.ops.retention",
-]
-
 
 # How long a stopping worker waits for its running jobs before cancelling them. A cancelled
 # upload still drains (storage.write_drain_seconds), so the containers' stop_grace_period

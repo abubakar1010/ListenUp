@@ -53,7 +53,7 @@ async def score_attempt(deps: JobDeps, attempt_id: str, user_id: str) -> None:
 
 
 # Continue a waiting submission when the transcript job announces the words (FR-TX-5), and
-# tell it when transcription gave up. Registered on import; `listenup.worker.JOB_MODULES`
+# tell it when transcription gave up. Registered on import; `listenup.job_modules.JOB_MODULES`
 # imports this module in every pool, and a test pins that.
 transcript.on_passage_ready(service.on_transcript_ready)
 transcript.on_passage_failed(service.on_transcript_failed)
