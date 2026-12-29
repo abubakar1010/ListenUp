@@ -19,6 +19,8 @@ docker compose up --build          # database, storage, email, API and workers
 cd apps/web && pnpm install && pnpm dev   # web client on http://localhost:5173
 ```
 
+Gist feedback is off by default; to try it with a local model, see [Local gist feedback with Ollama](docs/runbooks/local-ollama.md).
+
 The API health check is at http://localhost:8000/api/v1/health. Development commands, design documents and contribution rules are in [CLAUDE.md](CLAUDE.md).
 
 Contributions follow [the development workflow](docs/workflow.md) and mandatory [test-driven development](docs/testing.md): failing test first, passing implementation, then refactoring. Shared coding-agent instructions are in [AGENTS.md](AGENTS.md).

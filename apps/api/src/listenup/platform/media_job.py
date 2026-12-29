@@ -4,12 +4,12 @@ import asyncio
 import json
 import sys
 
+from listenup.job_modules import JOB_MODULES
 from listenup.platform.config import get_settings
 from listenup.platform.database import Database
 from listenup.platform.jobs import JobDeps, PermanentError, _registry
 from listenup.platform.log import configure_logging, request_id_bound
 from listenup.platform.telemetry import configure_telemetry, continued_trace, shutdown_telemetry
-from listenup.worker import JOB_MODULES
 
 
 async def main() -> None:
