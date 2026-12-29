@@ -35,7 +35,11 @@ const path = `/sessions/${session.id}/cards`;
 const listPath = `/cards?session_id=${session.id}`;
 beforeEach(() => vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {}));
 afterEach(() => vi.restoreAllMocks());
-function setup(cards = [] as (typeof card)[], extraRoutes: Parameters<typeof mockRoutes>[0] = {}) {
+function setup(
+  cards = [] as (typeof card)[],
+  extraRoutes: Parameters<typeof mockRoutes>[0] = {},
+  retry = false,
+) {
   const saved = [...cards];
   const routes = mockRoutes({
     [`GET /sessions/${session.id}/marks`]: jsonResponse(200, { marks: [mark] }),
@@ -67,7 +71,10 @@ function setup(cards = [] as (typeof card)[], extraRoutes: Parameters<typeof moc
     ),
     ...extraRoutes,
   });
-  const rendered = renderWithProviders(<CardScreen session={session} progress={<p>Progress</p>} />);
+  const rendered = renderWithProviders(
+    <CardScreen session={session} progress={<p>Progress</p>} />,
+    { retry },
+  );
   return { ...rendered, ...routes };
 }
 
@@ -225,6 +232,32 @@ test('a failed count refresh after the second save still blocks a third card', a
   });
   fireEvent.click(save);
   expect(calls.filter((call) => call.method === 'POST' && call.path === path)).toHaveLength(1);
+});
+
+test('a saved card stops showing Saving once the count refresh first fails', async () => {
+  // Reconnecting live events restart the refresh, so its retries may never settle.
+  setup([], {}, true);
+  await screen.findByRole('option', { name: /could have/ });
+  await screen.findByText('2 left');
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let reads = 0;
+  vi.mocked(fetch).mockImplementation(async (input, init) => {
+    if (!String(input).includes('/cards?')) return original(input, init);
+    reads += 1;
+    return reads === 1
+      ? problem(503, 'unavailable', 'Cards unavailable')
+      : new Promise<Response>(() => {});
+  });
+  fireEvent.change(screen.getByRole('combobox'), { target: { value: mark.id } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'Heard form' }), {
+    target: { value: 'kuduv' },
+  });
+  const form = screen.getByRole('combobox').closest('form')!;
+  fireEvent.click(screen.getByRole('button', { name: 'Save card' }));
+  await screen.findByText('1 left');
+  await waitFor(() => expect(reads).toBe(2), { timeout: 3000 });
+  expect(form).toHaveAttribute('aria-busy', 'false');
+  expect(screen.getByRole('button', { name: 'Save card' })).toBeVisible();
 });
 
 test('a replay after a lost response does not consume another cached slot', async () => {

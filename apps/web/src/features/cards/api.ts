@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  hashKey,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { api } from '../../api/client';
 import type { components } from '../../api/schema';
 import { sessionKey, SESSIONS_LIST_KEY } from '../session/api';
@@ -32,6 +38,30 @@ export function useCardSuggestions(id: string) {
       ),
   });
 }
+/**
+ * Refresh the saved cards, and resolve when the read succeeds or first fails. Waiting for
+ * its retries could last forever: each live-event reconnect restarts them.
+ */
+function refreshCards(client: QueryClient, id: string): Promise<void> {
+  const queryKey = cardsKey(id);
+  const queryHash = hashKey(queryKey);
+  return new Promise((resolve) => {
+    const unsubscribe = client.getQueryCache().subscribe((event) => {
+      if (
+        event.type === 'updated' &&
+        event.query.queryHash === queryHash &&
+        event.action.type === 'failed'
+      ) {
+        settle();
+      }
+    });
+    function settle() {
+      unsubscribe();
+      resolve();
+    }
+    void client.invalidateQueries({ queryKey }).then(settle);
+  });
+}
 export function useCreateCard(id: string, onCreated: () => void) {
   const client = useQueryClient();
   return useMutation({
@@ -54,7 +84,7 @@ export function useCreateCard(id: string, onCreated: () => void) {
         };
       });
       onCreated();
-      return client.invalidateQueries({ queryKey: cardsKey(id) });
+      return refreshCards(client, id);
     },
     onError: () => {
       void client.invalidateQueries({ queryKey: cardsKey(id) });
