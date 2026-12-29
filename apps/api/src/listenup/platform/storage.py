@@ -41,8 +41,8 @@ DOWNLOAD_CHUNK = 1024 * 1024
 # a stopping worker waits for them. procrastinate waits worker.SHUTDOWN_GRACE_SECONDS for
 # running jobs, then cancels them and waits for them without a limit, so the container's
 # stop timeout (`stop_grace_period` in infra/compose) must cover the grace plus the drain.
-# Only the write client has these bounds; reads, deletes and signing keep botocore's
-# defaults (60 s timeouts, five attempts), because nothing waits for them at shutdown.
+# Only the write client has these bounds; reads, deletes and signing keep botocore's 60 s
+# timeouts and READ_ATTEMPTS, because nothing waits for them at shutdown.
 #
 # They are idle bounds. Each attempt can wait out the connect timeout, botocore's wait
 # for `100 Continue`, a stalled body send (urllib3 sends under the connect timeout) and
@@ -51,6 +51,7 @@ DOWNLOAD_CHUNK = 1024 * 1024
 CONNECT_TIMEOUT_SECONDS: float = 3
 READ_TIMEOUT_SECONDS: float = 10
 MAX_RETRIES = 1  # botocore counts retries after the first attempt
+READ_ATTEMPTS = 5  # stated here because botocore's default fell to three in 1.44
 EXPECT_CONTINUE_SECONDS = 1  # botocore waits this long for `100 Continue` before a body
 RETRY_BACKOFF_SECONDS = 1  # the most botocore sleeps before its first retry
 # A multipart upload is several requests, but once one has failed the parts not yet sent
@@ -157,7 +158,11 @@ class S3Storage:
 
     @staticmethod
     def _make_client(settings: Settings, endpoint_url: str, bounded: bool = False) -> "S3Client":
-        config = Config(signature_version="s3v4", s3={"addressing_style": "path"})
+        config = Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            retries={"total_max_attempts": READ_ATTEMPTS, "mode": "legacy"},
+        )
         if bounded:
             config = config.merge(
                 Config(
