@@ -23,7 +23,7 @@ export function renderWithProviders(
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  return { ...rendered, router };
+  return { ...rendered, router, queryClient };
 }
 
 export function jsonResponse(status: number, body?: unknown): Response {

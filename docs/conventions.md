@@ -360,6 +360,9 @@ Read the section for the area you are changing before you change it. The rules e
   bounds: storage that keeps trickling bytes holds a write until the stop timeout.
 - Cards-local playback pauses on unmount; pending cards poll and readiness/failure
   events invalidate `['cards', sessionId]`. Keep shared-player behavior unchanged.
+- A save waits for the count refresh to succeed or first fail, for at most
+  `POLL_INTERVAL_MS`: while live events are down each poll restarts the read, so a slower
+  one may never settle. The confirmed write has already updated the cached count.
 
 ## Gist feedback (ADR 0054, #69)
 
