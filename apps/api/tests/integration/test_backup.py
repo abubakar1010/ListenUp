@@ -21,6 +21,9 @@ from listenup.platform.config import Settings
 from tests.integration.conftest import conninfo_to_url
 
 PREFIX = "backups/postgres/"
+# These tests compare the server's scratch databases before and after, so parallel
+# workers must not run two of them at once (--dist loadgroup).
+pytestmark = pytest.mark.xdist_group("backup")
 
 
 @pytest.fixture(autouse=True)
@@ -61,8 +64,14 @@ def store(tmp_path: Path) -> DirectoryBackupStore:
 
 
 def databases(url: str) -> set[str]:
+    """The scratch databases on the server; parallel workers create other ones."""
     with psycopg.connect(url) as conn:
-        return {row[0] for row in conn.execute("SELECT datname FROM pg_database")}
+        return {
+            row[0]
+            for row in conn.execute(
+                "SELECT datname FROM pg_database WHERE starts_with(datname, 'listenup_restore_')"
+            )
+        }
 
 
 def test_a_dump_and_its_manifest_reach_storage(
