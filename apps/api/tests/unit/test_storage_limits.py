@@ -3,6 +3,7 @@ uploads run at once (#228 item 2, reviews of #256 and #262)."""
 
 import asyncio
 import contextlib
+import io
 import re
 import socket
 import threading
@@ -12,7 +13,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import urllib3
 import yaml
+from botocore.awsrequest import AWSResponse
+from botocore.exceptions import ClientError
 
 from listenup.modules.content.writes import store
 from listenup.platform import storage as storage_module
@@ -47,14 +51,31 @@ def test_the_write_client_bounds_each_attempt_and_retries_once() -> None:
     assert config.retries["total_max_attempts"] == 1 + storage_module.MAX_RETRIES
 
 
-def test_reads_deletes_and_signing_keep_botocores_defaults() -> None:
+def test_reads_deletes_and_signing_keep_the_longer_bounds() -> None:
     """Only drained writes need the tight bounds; the other calls are not waited for at
-    shutdown and keep botocore's longer timeouts and legacy retries (five attempts)."""
+    shutdown and keep botocore's 60 s timeouts."""
     storage = S3Storage(Settings())
     for client in (storage._client, storage._signer):
         config = client.meta.config
         assert (config.connect_timeout, config.read_timeout) == (60, 60)
-        assert config.retries in (None, {"mode": "legacy"})
+
+
+def test_a_read_is_tried_five_times(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Counted, not read from the config: botocore's default changed from five attempts
+    to three between 1.43 and 1.44."""
+    monkeypatch.setattr("botocore.endpoint.time.sleep", lambda _: None)
+    client = S3Storage(Settings())._client
+    attempts = []
+
+    def unavailable(request: Any, **_: Any) -> AWSResponse:
+        attempts.append(request.url)
+        raw = urllib3.HTTPResponse(body=io.BytesIO(), status=503, preload_content=False)
+        return AWSResponse(request.url, 503, {}, raw)
+
+    client.meta.events.register("before-send.s3.HeadObject", unavailable)
+    with pytest.raises(ClientError):
+        client.head_object(Bucket="bucket", Key="key")
+    assert len(attempts) == 5
 
 
 @pytest.mark.parametrize("compose", COMPOSE_FILES)

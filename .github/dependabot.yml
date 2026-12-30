@@ -6,6 +6,14 @@ updates:
     groups:
       python-minor:
         update-types: [minor, patch]
+    # Procrastinate's tables are vendored: an upgrade needs a migration (ADR 0015).
+    # Security updates are still proposed.
+    ignore:
+      - dependency-name: procrastinate
+        update-types:
+          - "version-update:semver-major"
+          - "version-update:semver-minor"
+          - "version-update:semver-patch"
   - package-ecosystem: npm
     directory: /apps/web
     schedule: { interval: weekly }
@@ -15,6 +23,13 @@ updates:
   - package-ecosystem: docker
     directory: /infra/docker
     schedule: { interval: weekly }
+    # A new Python or Node version is a planned change: requires-python, uv.lock, CI and
+    # the images move together. Patch updates of the pinned versions still come through.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
