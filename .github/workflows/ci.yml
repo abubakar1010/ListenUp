@@ -113,11 +113,70 @@ jobs:
           BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: .github/scripts/check-branch-name.sh "$BRANCH_NAME"
 
-  backend:
-    name: Backend (lint, types, boundaries, tests)
+  # The backend suite is limited by CPU, so it is split over three machines that each
+  # use all four cores. The required check, `backend` below, joins the parts.
+  backend-checks:
+    name: Backend checks (lint, types, boundaries, migrations, performance)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: apps/api
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: listenup
+          POSTGRES_PASSWORD: listenup
+          POSTGRES_DB: listenup
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U listenup -d listenup"
+          --health-interval 2s --health-retries 30
+    env:
+      LISTENUP_DATABASE_URL: postgresql://listenup:listenup@localhost:5432/listenup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - run: uv sync --frozen --python 3.12
+      - run: uv run ruff check . ../../.github/scripts/check-coverage.py
+      - run: uv run ruff format --check . ../../.github/scripts/check-coverage.py
+      - run: uv run mypy
+      - name: Coverage tooling types
+        run: uv run mypy ../../.github/scripts/check-coverage.py tests/unit/test_coverage_gate.py
+      - name: Module boundaries (import-linter)
+        run: uv run lint-imports
+      - name: Migrations (upgrade, downgrade one, upgrade, drift check)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade -1
+          uv run alembic upgrade head
+          uv run alembic check
+      - name: Install ffmpeg (spike media tests)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Performance budgets without coverage overhead
+        run: uv run pytest -m performance --no-cov
+      - name: Spike harness regression tests (production pure helpers)
+        working-directory: spikes
+        run: |
+          uv sync --frozen --python 3.12
+          uv run ruff check .
+          uv run ruff format --check .
+          uv run pytest
+
+  backend-tests:
+    name: Backend tests (${{ matrix.shard }} of 3)
     # Pinned: the backup tests need the PostgreSQL 16 client, which Ubuntu 24.04
     # ships and ubuntu-latest (26.04, PostgreSQL 18) does not. Move with the server.
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: apps/api
@@ -144,19 +203,6 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/api/uv.lock
       - run: uv sync --frozen --python 3.12
-      - run: uv run ruff check . ../../.github/scripts/check-coverage.py
-      - run: uv run ruff format --check . ../../.github/scripts/check-coverage.py
-      - run: uv run mypy
-      - name: Coverage tooling types
-        run: uv run mypy ../../.github/scripts/check-coverage.py tests/unit/test_coverage_gate.py
-      - name: Module boundaries (import-linter)
-        run: uv run lint-imports
-      - name: Migrations (upgrade, downgrade one, upgrade, drift check)
-        run: |
-          uv run alembic upgrade head
-          uv run alembic downgrade -1
-          uv run alembic upgrade head
-          uv run alembic check
       - name: Install ffmpeg (conversion tests) and the PostgreSQL 16 client (backup tests)
         run: |
           sudo apt-get update
@@ -178,24 +224,57 @@ jobs:
           docker logs storage
           exit 1
       - name: Tests with line and branch coverage
-        run: uv run pytest -m 'not performance' --cov --cov-report=term-missing:skip-covered --cov-report=xml --cov-report=html
+        run: >-
+          uv run pytest -m 'not performance' --shard ${{ matrix.shard }}/3
+          -n 4 --dist loadgroup --durations=10 --cov --cov-report=
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage-data-${{ matrix.shard }}
+          path: apps/api/coverage/.coverage
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  backend:
+    # Required by the main branch ruleset: keep the name. always() matters, because
+    # GitHub counts a skipped required check as passed.
+    name: Backend (lint, types, boundaries, tests)
+    if: always()
+    needs: [backend-checks, backend-tests]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every part passed
+        env:
+          CHECKS: ${{ needs.backend-checks.result }}
+          TESTS: ${{ needs.backend-tests.result }}
+        run: |
+          echo "checks: $CHECKS, tests: $TESTS"
+          [[ "$CHECKS" == success && "$TESTS" == success ]]
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/api/uv.lock
+      - run: uv sync --frozen --python 3.12
+        working-directory: apps/api
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: backend-coverage-data-*
+          path: apps/api/coverage/shards
+      - name: Combine the coverage of every shard
+        working-directory: apps/api
+        run: |
+          uv run coverage combine coverage/shards/*/.coverage
+          uv run coverage xml
+          uv run coverage html
+          uv run coverage report --show-missing --skip-covered
       - name: Backend coverage reports
         uses: actions/upload-artifact@v7
-        if: always()
         with:
           name: backend-coverage
           path: apps/api/coverage/
           if-no-files-found: error
           retention-days: 14
-      - name: Performance budgets without coverage overhead
-        run: uv run pytest -m performance --no-cov
-      - name: Spike harness regression tests (production pure helpers)
-        working-directory: spikes
-        run: |
-          uv sync --frozen --python 3.12
-          uv run ruff check .
-          uv run ruff format --check .
-          uv run pytest
 
   web:
     name: Web (lint, format, types, tests, build)
