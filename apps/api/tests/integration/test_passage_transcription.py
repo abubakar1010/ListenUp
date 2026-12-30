@@ -599,13 +599,15 @@ async def test_slow_provider_does_not_hold_an_idle_transaction(
     async def slow_provider(*args, **kwargs):
         # Deliberate provider latency beyond the test connection's idle budget.
         # Production workers use the same short-transaction pattern with a 30 s budget.
+        # The budget is 1 s, not less: it also covers SQLAlchemy's connection setup, which
+        # a busy CI runner can pause for over 100 ms.
         async with await psycopg.AsyncConnection.connect(migrated_url) as conn:
-            await conn.execute("SELECT pg_sleep(0.2)")
+            await conn.execute("SELECT pg_sleep(2)")
         return result()
 
     database = Database(
         conninfo_to_url(migrated_url)
-        + "?options=-crole%3Dlistenup_worker%20-cidle_in_transaction_session_timeout%3D100ms"
+        + "?options=-crole%3Dlistenup_worker%20-cidle_in_transaction_session_timeout%3D1s"
     )
     monkeypatch.setattr(jobs, "get_gateway", lambda: SimpleNamespace(transcribe=slow_provider))
     try:
