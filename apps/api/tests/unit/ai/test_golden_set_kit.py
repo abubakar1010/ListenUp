@@ -99,7 +99,7 @@ def gist_files() -> dict[str, dict]:
                     "gist": "A gist.",
                     "key_points": copy.deepcopy(KEY_POINTS),
                 },
-                "expected": {"scores": GIST, "overall": 50, "level": level},
+                "expected": {"scores": dict(GIST), "overall": 50, "level": level},
             }
         )
     levels = {c["id"]: c["expected"]["level"] for c in cases}
@@ -119,7 +119,7 @@ def gist_files() -> dict[str, dict]:
             {
                 "case": c["id"],
                 "teacher": "T1",
-                "grade": {"scores": GIST, "overall": 50, "level": levels[c["id"]]},
+                "grade": {"scores": dict(GIST), "overall": 50, "level": levels[c["id"]]},
                 "covered_points": [] if c["id"] in at_11 else ["kp1", "kp2"],
             }
             for c in cases
@@ -151,7 +151,7 @@ def shadow_files() -> dict[str, dict]:
                     "reference_audio": f"external/ref-{passage}.wav",
                     "reference_text": "Reference text.",
                 },
-                "expected": {"scores": SHADOW, "overall": overall, "filler_count": i % 3},
+                "expected": {"scores": dict(SHADOW), "overall": overall, "filler_count": i % 3},
             }
         )
         labels.append(
@@ -175,7 +175,7 @@ def shadow_files() -> dict[str, dict]:
     }
     grades = teacher_grades(
         ids,
-        lambda c: {"scores": SHADOW, "overall": overall[c], "filler_count": int(c[1:]) % 3},
+        lambda c: {"scores": dict(SHADOW), "overall": overall[c], "filler_count": int(c[1:]) % 3},
     )
     return {
         "dataset.json": dataset,

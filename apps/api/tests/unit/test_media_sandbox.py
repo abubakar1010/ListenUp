@@ -261,6 +261,12 @@ async def test_job_scratch_is_removed_after_a_killed_job(
     assert list((tmp_path / NAMESPACE).iterdir()) == []
 
 
+# The launcher's own start-up counts towards the budget and takes about a second of CPU
+# on a busy machine. A one-second budget is then spent before the job starts, and the
+# kernel kills the launcher before it can report why. Three seconds leaves room.
+CPU_BUDGET_SECONDS = 3
+
+
 @pytest.mark.anyio
 async def test_cpu_budget_covers_descendants_together() -> None:
     script = """
@@ -270,7 +276,11 @@ time.sleep(30)
 """
     with pytest.raises(media_sandbox.MediaProcessFailed, match="aggregate CPU"):
         await media_sandbox.run_process(
-            [sys.executable, "-c", script], b"", seconds=10, memory_mb=128, cpu_seconds=1
+            [sys.executable, "-c", script],
+            b"",
+            seconds=10,
+            memory_mb=128,
+            cpu_seconds=CPU_BUDGET_SECONDS,
         )
 
 
@@ -290,14 +300,18 @@ for _ in range(8):
         if {orphan!r} and os.fork() != 0:
             os._exit(0)
         start = time.process_time()
-        while time.process_time() - start < .3:
+        while time.process_time() - start < .6:
             pass
         os._exit(0)
     time.sleep(.5)
 """
     with pytest.raises(media_sandbox.MediaProcessFailed, match="CPU"):
         await media_sandbox.run_process(
-            [sys.executable, "-c", script], b"", seconds=15, memory_mb=128, cpu_seconds=1
+            [sys.executable, "-c", script],
+            b"",
+            seconds=15,
+            memory_mb=128,
+            cpu_seconds=CPU_BUDGET_SECONDS,
         )
 
 

@@ -6,6 +6,7 @@ from pathlib import Path
 import psycopg
 import pytest
 
+from listenup.ai.accounting import PostgresAccounting
 from listenup.ai.config import FAKE_CONFIG, load_config
 from listenup.ai.gateway import AIGateway
 from listenup.modules.transcript import jobs
@@ -33,7 +34,9 @@ async def test_three_minute_passage_real_storage_decode_and_configured_gateway(
         writer.setframerate(16000)
         writer.writeframes(b"\0\0" * 16000 * 200)
     await storage.put_file(f"users/{learner}/media/{media}/playback.mp4", audio, "audio/wav")
-    gateway = AIGateway(load_config(FAKE_CONFIG))
+    database = Database(conninfo_to_url(migrated_url) + "?options=-c%20role%3Dlistenup_worker")
+    # The default accounting would use the development database, which may not be migrated.
+    gateway = AIGateway(load_config(FAKE_CONFIG), accounting=PostgresAccounting(database))
     decoded = []
 
     class CheckedGateway:
@@ -47,7 +50,6 @@ async def test_three_minute_passage_real_storage_decode_and_configured_gateway(
 
     monkeypatch.setattr(jobs, "get_storage", lambda: storage)
     monkeypatch.setattr(jobs, "get_gateway", lambda: CheckedGateway())
-    database = Database(conninfo_to_url(migrated_url) + "?options=-c%20role%3Dlistenup_worker")
     try:
         session = await start(database, learner, content, 0, 180000)
         await jobs.transcribe_passage(JobDeps(database, None, 1), str(session.id), str(learner))
