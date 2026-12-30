@@ -8,7 +8,7 @@ import psycopg
 import pytest
 
 from listenup.platform.clock import server_now
-from tests.integration.conftest import conninfo_to_url
+from tests.integration.conftest import conninfo_to_url, ensure_login_role
 from tests.integration.test_admin import AdminFactory
 from tests.integration.test_admin import accounts as accounts
 
@@ -17,15 +17,7 @@ NOW = datetime(2026, 10, 30, 23, 30, tzinfo=UTC)
 
 @pytest.fixture
 def report_url(migrated_url: str) -> str:
-    with psycopg.connect(migrated_url, autocommit=True) as db:
-        db.execute("""
-            DO $$ BEGIN
-              IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='listenup_report_test') THEN
-                CREATE ROLE listenup_report_test LOGIN PASSWORD 'report-test';
-              END IF;
-              GRANT listenup_readonly TO listenup_report_test;
-            END $$;
-        """)
+    ensure_login_role(migrated_url, "listenup_report_test", "report-test", "listenup_readonly")
     params = psycopg.conninfo.conninfo_to_dict(migrated_url)
     params.update(user="listenup_report_test", password="report-test")
     return conninfo_to_url(psycopg.conninfo.make_conninfo(**params))

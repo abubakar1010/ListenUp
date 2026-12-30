@@ -101,10 +101,17 @@ def clear_queue(migrated_url: str) -> None:
 
 
 def clear_takedowns(migrated_url: str) -> None:
-    """Takedowns are global, so each test starts without them (and their media links)."""
+    """Takedowns are global and match by file hash, so each test starts without them, and
+    without other tests' copies of `FILE`."""
     with psycopg.connect(migrated_url, autocommit=True) as conn:
         conn.execute("UPDATE content.media_objects SET takedown_id = NULL, status = 'failed' "
                      "WHERE takedown_id IS NOT NULL")  # fmt: skip
+        conn.execute(
+            "UPDATE content.media_objects "
+            "SET fingerprint = left(fingerprint, -64) || md5(id::text) || md5(id::text) "
+            "WHERE right(fingerprint, 64) = %s",
+            [SHA],
+        )
         conn.execute("DELETE FROM ops.takedowns")
 
 

@@ -26,7 +26,13 @@ from tests.integration.seed import create_learner, seed_learner_data
 
 
 @pytest.fixture
-def storage() -> Iterator[FakeStorage]:
+def storage(migrated_url: str) -> Iterator[FakeStorage]:
+    """Fake storage, and no recordings that earlier tests left for the sweep to count."""
+    execute(
+        migrated_url,
+        "UPDATE practice.shadow_rounds SET recording_key = NULL, recording_mime = NULL, "
+        "recording_bytes = NULL, uploaded_at = NULL WHERE recording_key IS NOT NULL",
+    )
     fake = FakeStorage()
     use_storage(fake)
     yield fake
