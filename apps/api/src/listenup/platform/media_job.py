@@ -4,6 +4,7 @@ import asyncio
 import json
 import sys
 
+from listenup import models as _models  # noqa: F401  (registers the tables)
 from listenup.job_modules import JOB_MODULES
 from listenup.platform.config import get_settings
 from listenup.platform.database import Database
