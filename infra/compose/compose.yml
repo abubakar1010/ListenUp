@@ -58,6 +58,17 @@ services:
   storage:
     image: chrislusf/seaweedfs:latest
     networks: [default, media-data]
+    # Storage announces one address, and by default takes whichever network Docker lists first.
+    # On the isolated media network storage-bucket cannot reach it. Only the default network
+    # has a route out, so take that address; binding every interface would instead open the
+    # admin ports to the worker that handles untrusted media.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        address=$$(ip -4 route get 1.1.1.1 | sed -n 's/.* src \([0-9.]*\).*/\1/p')
+        exec /entrypoint.sh "$$@" -ip="$${address:?storage has no default network}"
+      - storage
     command: server -dir=/data -s3 -s3.ip.bind=0.0.0.0 -s3.port=9000 -s3.config=/etc/seaweedfs/s3.json
     ports: ["127.0.0.1:9000:9000"]
     volumes:
