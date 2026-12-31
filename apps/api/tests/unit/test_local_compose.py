@@ -51,3 +51,38 @@ def test_the_bucket_step_succeeds_only_when_the_bucket_exists(
     environment = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
     result = subprocess.run(entrypoint, env=environment, capture_output=True, timeout=30)
     assert (result.returncode == 0) is ready, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("first", ["172.18.0.1", "172.19.0.4"])
+def test_storage_announces_its_address_on_the_default_network(tmp_path: Path, first: str) -> None:
+    """Storage is on two networks and by default announces whichever Docker lists first. The
+    bucket step cannot reach the isolated media network, and the media worker waits for it."""
+    route = "1.1.1.1 via 172.19.0.1 dev eth1  src 172.19.0.4"
+    stubs = {
+        "ip": f'case "$*" in *"route get"*) echo "{route}" ;; *) echo "{first}" ;; esac',
+        "start": """printf '%s\\n' "$@" """,
+    }
+    for name, body in stubs.items():
+        stub = tmp_path / name
+        stub.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8", newline="\n")
+        stub.chmod(0o755)
+    text = (ROOT / "infra/compose/compose.yml").read_text(encoding="utf-8")
+    storage = yaml.safe_load(text)["services"]["storage"]
+    # Compose turns "$$" into "$"; the image's own entry point is replaced by the stub.
+    entrypoint = [
+        part.replace("$$", "$").replace("/entrypoint.sh", "start")
+        for part in storage.get("entrypoint", ["/entrypoint.sh"])
+    ]
+    environment = {**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}"}
+    result = subprocess.run(
+        [*entrypoint, *storage["command"].split()],
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    arguments = result.stdout.split()
+    assert arguments[0] == "server", result.stderr
+    assert "-ip=172.19.0.4" in arguments
+    # Never on every interface: the admin ports stay off the media worker's network.
+    assert not [argument for argument in arguments if argument.startswith("-ip.bind")]
