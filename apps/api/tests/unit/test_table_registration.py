@@ -12,9 +12,12 @@ import listenup
 
 PACKAGE = Path(listenup.__file__).parent
 
+# Taken from job_modules, not the worker: importing the worker here would load its tables
+# and hide a process that forgets them.
 LOAD_JOBS = """
 import importlib
-for module in listenup.worker.JOB_MODULES:
+from listenup.job_modules import JOB_MODULES
+for module in JOB_MODULES:
     importlib.import_module(module)
 """
 UNRESOLVED = """
@@ -41,7 +44,7 @@ def run_fresh(code: str) -> str:
     [
         "import listenup.main",
         "import listenup.worker" + LOAD_JOBS,
-        "import listenup.worker, listenup.platform.media_job" + LOAD_JOBS,
+        "import listenup.platform.media_job" + LOAD_JOBS,
     ],
     ids=["api", "worker", "media-job"],
 )
